@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BachelorPad — Expense Manager</title>
+  <meta name="description" content="Shared expense management for bachelor flats" />
+  <meta name="theme-color" content="#0a0d14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BachelorPad" />
+
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="https://img.icons8.com/color/192/home.png" />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Noto+Sans+Bengali:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Firebase SDK (Compat) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    :root {
+      --emerald:    #10b981;
+      --emerald-dim:#065f46;
+      --crimson:    #ef4444;
+      --crimson-dim:#7f1d1d;
+      --royal:      #3b82f6;
+      --royal-dim:  #1e3a5f;
+      --gold:       #f59e0b;
+      --font-main:  'Nunito','Noto Sans Bengali',sans-serif;
+      --radius-lg:  20px;
+      --radius-md:  12px;
+      --radius-sm:  8px;
+      --transition: 0.35s cubic-bezier(0.4,0,0.2,1);
+    }
+    [data-theme="dark"] {
+      --bg-base:      #0a0d14;
+      --bg-surface:   #111827;
+      --bg-elevated:  #1a2236;
+      --glass-bg:     rgba(17,24,39,0.75);
+      --glass-border: rgba(255,255,255,0.07);
+      --text-primary: #f1f5f9;
+      --text-secondary:#94a3b8;
+      --text-muted:   #475569;
+      --shadow:       0 8px 32px rgba(0,0,0,0.5);
+    }
+    [data-theme="light"] {
+      --bg-base:      #f0f4f8;
+      --bg-surface:   #ffffff;
+      --bg-elevated:  #e8edf5;
+      --glass-bg:     rgba(255,255,255,0.78);
+      --glass-border: rgba(0,0,0,0.08);
+      --text-primary: #0f172a;
+      --text-secondary:#475569;
+      --text-muted:   #94a3b8;
+      --shadow:       0 8px 32px rgba(0,0,0,0.12);
+    }
+
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+    html{scroll-behavior:smooth;}
+    body{
+      font-family:var(--font-main);
+      background:var(--bg-base);
+      color:var(--text-primary);
+      min-height:100vh;
+      transition:background var(--transition),color var(--transition);
+      overflow-x:hidden;
+      font-weight:500;
+      font-size:15px;
+      -webkit-font-smoothing:antialiased;
+    }
+    body::before{
+      content:'';position:fixed;inset:0;
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 10%,rgba(59,130,246,0.08) 0%,transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 80%,rgba(16,185,129,0.07) 0%,transparent 60%),
+        radial-gradient(ellipse 50% 40% at 50% 50%,rgba(239,68,68,0.04) 0%,transparent 60%);
+      pointer-events:none;z-index:0;
+    }
+    .glass{
+      background:var(--glass-bg);
+      border:1px solid var(--glass-border);
+      backdrop-filter:blur(20px) saturate(180%);
+      -webkit-backdrop-filter:blur(20px) saturate(180%);
+      border-radius:var(--radius-lg);
+      box-shadow:var(--shadow);
+    }
+    ::-webkit-scrollbar{width:6px;height:6px;}
+    ::-webkit-scrollbar-track{background:transparent;}
+    ::-webkit-scrollbar-thumb{background:rgba(148,163,184,0.3);border-radius:99px;}
+    #app{position:relative;z-index:1;min-height:100vh;}
+    .screen{display:none;}
+    .screen.active{display:block;}
+    .container{max-width:1200px;margin:0 auto;padding:0 16px;}
+    .hidden{display:none!important;}
+
+    /* ── LOADING ── */
+    #loading-overlay{
+      position:fixed;inset:0;z-index:9999;
+      background:var(--bg-base);
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+    }
+    #loading-overlay.hidden{display:none;}
+    .loader-logo{font-size:3rem;animation:pulse 1.5s ease-in-out infinite;}
+    @keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.1);opacity:0.7}}
+    .loader-text{font-size:1.1rem;color:var(--text-secondary);}
+
+    /* ── NAV ── */
+    #main-nav{
+      position:sticky;top:0;z-index:100;
+      padding:12px 0;
+      background:var(--glass-bg);
+      border-bottom:1px solid var(--glass-border);
+      backdrop-filter:blur(24px);
+      -webkit-backdrop-filter:blur(24px);
+    }
+    .nav-inner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+    .nav-logo{
+      font-size:1.3rem;font-weight:900;
+      background:linear-gradient(135deg,var(--royal),var(--emerald));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+      background-clip:text;white-space:nowrap;letter-spacing:-0.5px;
+    }
+    .nav-group-tag{
+      font-size:0.7rem;padding:3px 10px;border-radius:99px;
+      background:var(--bg-elevated);color:var(--text-secondary);
+      border:1px solid var(--glass-border);
+    }
+    .nav-spacer{flex:1;}
+    .nav-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+    .toggle-wrap{
+      display:flex;align-items:center;gap:6px;
+      font-size:0.72rem;color:var(--text-secondary);
+      cursor:pointer;user-select:none;
+    }
+    .toggle-track{
+      width:38px;height:20px;background:var(--bg-elevated);
+      border:1px solid var(--glass-border);border-radius:99px;
+      position:relative;transition:background var(--transition);
+    }
+    .toggle-track.on{background:var(--royal);}
+    .toggle-thumb{
+      width:14px;height:14px;background:#fff;border-radius:50%;
+      position:absolute;top:2px;left:2px;
+      transition:transform var(--transition);
+      box-shadow:0 1px 4px rgba(0,0,0,0.3);
+    }
+    .toggle-track.on .toggle-thumb{transform:translateX(18px);}
+    .nav-avatar{
+      width:34px;height:34px;border-radius:50%;
+      background:linear-gradient(135deg,var(--royal),var(--emerald));
+      display:flex;align-items:center;justify-content:center;
+      font-weight:700;font-size:0.85rem;color:#fff;
+      cursor:pointer;overflow:hidden;
+    }
+    .nav-avatar img{width:100%;height:100%;object-fit:cover;}
+    .role-pill{
+      display:inline-flex;align-items:center;gap:4px;
+      padding:3px 10px;border-radius:99px;
+      font-size:0.68rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;
+    }
+    .role-pill.manager{background:rgba(245,158,11,0.15);color:var(--gold);border:1px solid rgba(245,158,11,0.2);}
+    .role-pill.member{background:rgba(59,130,246,0.12);color:var(--royal);border:1px solid rgba(59,130,246,0.2);}
+
+    /* ── BUTTONS ── */
+    .btn{
+      display:inline-flex;align-items:center;gap:6px;
+      padding:10px 20px;border:none;border-radius:var(--radius-sm);
+      font-family:var(--font-main);font-size:0.9rem;font-weight:800;
+      cursor:pointer;transition:all 0.2s;white-space:nowrap;
+    }
+    .btn-primary{background:linear-gradient(135deg,var(--royal),#6366f1);color:#fff;box-shadow:0 4px 14px rgba(59,130,246,0.35);}
+    .btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(59,130,246,0.45);}
+    .btn-emerald{background:linear-gradient(135deg,var(--emerald),#059669);color:#fff;box-shadow:0 4px 14px rgba(16,185,129,0.3);}
+    .btn-emerald:hover{transform:translateY(-1px);}
+    .btn-danger{background:linear-gradient(135deg,var(--crimson),#dc2626);color:#fff;}
+    .btn-ghost{background:var(--bg-elevated);color:var(--text-secondary);border:1px solid var(--glass-border);}
+    .btn-ghost:hover{background:var(--glass-border);color:var(--text-primary);}
+    .btn-sm{padding:5px 12px;font-size:0.78rem;}
+    .w-full{width:100%;}
+    .btn:disabled{opacity:0.6;cursor:wait;}
+
+    /* ── TOAST ── */
+    #toast-container{position:fixed;bottom:80px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:8px;}
+    .toast{
+      min-width:240px;padding:12px 18px;border-radius:var(--radius-md);
+      border:1px solid var(--glass-border);background:var(--bg-surface);
+      backdrop-filter:blur(20px);box-shadow:var(--shadow);
+      font-size:0.85rem;display:flex;align-items:center;gap:10px;
+      animation:slideIn 0.3s ease forwards;
+    }
+    .toast.success{border-left:3px solid var(--emerald);}
+    .toast.error{border-left:3px solid var(--crimson);}
+    .toast.info{border-left:3px solid var(--royal);}
+    @keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+
+    /* ── AUTH SCREEN ── */
+    #screen-auth{
+      min-height:100vh;
+      display:flex;align-items:center;justify-content:center;padding:24px;
+    }
+    .auth-card{width:100%;max-width:440px;padding:48px 40px;text-align:center;}
+    .auth-logo-wrap{
+      width:72px;height:72px;margin:0 auto 24px;border-radius:20px;
+      background:linear-gradient(135deg,var(--royal),var(--emerald));
+      display:flex;align-items:center;justify-content:center;
+      font-size:2rem;box-shadow:0 8px 32px rgba(59,130,246,0.4);
+    }
+    .auth-title{font-size:clamp(1.8rem,9vw,2.6rem);font-weight:900;margin-bottom:8px;letter-spacing:-1px;}
+    .auth-sub{color:var(--text-secondary);font-size:0.95rem;font-weight:500;margin-bottom:36px;line-height:1.6;}
+    .btn-google{
+      width:100%;background:var(--bg-elevated);border:1px solid var(--glass-border);
+      color:var(--text-primary);padding:14px 20px;border-radius:var(--radius-md);
+      font-size:1rem;font-weight:700;
+      display:flex;align-items:center;justify-content:center;gap:10px;
+      cursor:pointer;transition:all 0.2s;font-family:var(--font-main);
+    }
+    .btn-google:hover{background:var(--glass-border);transform:translateY(-1px);box-shadow:0 4px 20px rgba(0,0,0,0.2);}
+    .btn-google:disabled{opacity:0.6;cursor:wait;}
+    .google-icon{width:20px;height:20px;flex-shrink:0;}
+    .auth-divider{
+      display:flex;align-items:center;gap:12px;
+      margin:20px 0;color:var(--text-muted);font-size:0.8rem;
+    }
+    .auth-divider::before,.auth-divider::after{content:'';flex:1;height:1px;background:var(--glass-border);}
+    .demo-roles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px;}
+    .demo-card{
+      padding:16px 12px;border-radius:var(--radius-md);
+      border:1px solid var(--glass-border);background:var(--bg-elevated);
+      cursor:pointer;transition:all 0.2s;text-align:left;
+    }
+    .demo-card:hover{border-color:var(--royal);transform:translateY(-2px);}
+    .role-badge{
+      font-size:0.65rem;font-weight:700;letter-spacing:0.08em;
+      text-transform:uppercase;padding:2px 7px;border-radius:99px;
+      margin-bottom:8px;display:inline-block;
+    }
+    .role-badge.manager{background:rgba(245,158,11,0.15);color:var(--gold);}
+    .role-badge.member{background:rgba(59,130,246,0.15);color:var(--royal);}
+    .demo-name{font-weight:800;font-size:0.95rem;}
+    .demo-email{font-size:0.75rem;color:var(--text-muted);font-weight:500;}
+
+    /* ── GROUP SCREEN ── */
+    #screen-group{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;}
+    .group-card{width:100%;max-width:480px;padding:40px 36px;}
+    .group-header{font-size:1.6rem;font-weight:700;margin-bottom:6px;}
+    .group-sub{color:var(--text-secondary);font-size:0.88rem;margin-bottom:28px;}
+    .form-group{margin-bottom:16px;}
+    .form-label{display:block;font-size:0.82rem;font-weight:700;color:var(--text-secondary);margin-bottom:6px;letter-spacing:0.03em;}
+    .form-input{
+      width:100%;padding:12px 14px;background:var(--bg-elevated);
+      border:1px solid var(--glass-border);border-radius:var(--radius-sm);
+      color:var(--text-primary);font-family:var(--font-main);font-size:0.95rem;font-weight:600;
+      transition:border-color 0.2s,box-shadow 0.2s;outline:none;
+    }
+    .form-input:focus{border-color:var(--royal);box-shadow:0 0 0 3px rgba(59,130,246,0.15);}
+    .form-input::placeholder{color:var(--text-muted);}
+    select.form-input{cursor:pointer;}
+    .or-sep{
+      text-align:center;color:var(--text-muted);font-size:0.8rem;
+      margin:20px 0;position:relative;
+    }
+    .or-sep::before,.or-sep::after{content:'';position:absolute;top:50%;width:calc(50% - 20px);height:1px;background:var(--glass-border);}
+    .or-sep::before{left:0;}.or-sep::after{right:0;}
+
+    /* ── DASHBOARD ── */
+    #screen-dashboard{padding:24px 0 100px;}
+    .tab-bar{
+      display:flex;gap:4px;background:var(--bg-elevated);
+      border-radius:var(--radius-md);padding:4px;margin-bottom:24px;
+      overflow-x:auto;border:1px solid var(--glass-border);
+    }
+    .tab-btn{
+      flex:1;padding:9px 14px;border:none;border-radius:var(--radius-sm);
+      background:transparent;color:var(--text-secondary);
+      font-family:var(--font-main);font-size:0.85rem;font-weight:700;
+      cursor:pointer;transition:all 0.2s;white-space:nowrap;
+    }
+    .tab-btn.active{background:var(--bg-surface);color:var(--text-primary);box-shadow:0 2px 8px rgba(0,0,0,0.15);}
+    .tab-content{display:none;}
+    .tab-content.active-tab{display:block;}
+
+    .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;}
+    .stat-card{
+      padding:20px 18px;border-radius:var(--radius-md);
+      background:var(--bg-elevated);border:1px solid var(--glass-border);
+    }
+    .stat-value{font-size:1.5rem;font-weight:900;margin-bottom:4px;}
+    .stat-label{font-size:0.72rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:0.05em;}
+
+    .section-title{font-size:1.1rem;font-weight:800;margin-bottom:16px;}
+    .section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
+
+    .table-wrap{overflow-x:auto;border-radius:var(--radius-md);border:1px solid var(--glass-border);}
+    table{width:100%;border-collapse:collapse;}
+    th{
+      padding:12px 16px;text-align:left;
+      font-size:0.72rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;
+      color:var(--text-muted);background:var(--bg-elevated);
+      border-bottom:1px solid var(--glass-border);white-space:nowrap;
+    }
+    td{padding:12px 16px;border-bottom:1px solid var(--glass-border);vertical-align:middle;}
+    tr:last-child td{border-bottom:none;}
+    tr:hover td{background:rgba(255,255,255,0.02);}
+
+    .badge{
+      display:inline-block;padding:3px 10px;border-radius:99px;
+      font-size:0.7rem;font-weight:700;letter-spacing:0.04em;
+    }
+    .badge-muted{background:var(--bg-elevated);color:var(--text-muted);border:1px solid var(--glass-border);}
+    .badge-royal{background:rgba(59,130,246,0.12);color:var(--royal);}
+    .badge-gold{background:rgba(245,158,11,0.12);color:var(--gold);}
+    .badge-emerald{background:rgba(16,185,129,0.12);color:var(--emerald);}
+
+    .action-row{display:flex;gap:6px;align-items:center;}
+    .icon-btn{
+      width:30px;height:30px;border-radius:var(--radius-sm);
+      background:var(--bg-elevated);border:1px solid var(--glass-border);
+      display:flex;align-items:center;justify-content:center;
+      cursor:pointer;font-size:0.85rem;transition:all 0.15s;
+    }
+    .icon-btn:hover{border-color:var(--royal);}
+    .icon-btn.danger:hover{border-color:var(--crimson);}
+
+    /* ── MEMBERS ── */
+    .members-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;}
+    .member-card{
+      padding:20px;border-radius:var(--radius-md);
+      background:var(--bg-elevated);border:1px solid var(--glass-border);
+      display:flex;align-items:center;gap:14px;
+    }
+    .member-avatar{
+      width:44px;height:44px;border-radius:50%;flex-shrink:0;
+      background:linear-gradient(135deg,var(--royal),var(--emerald));
+      display:flex;align-items:center;justify-content:center;
+      font-weight:700;font-size:1.1rem;color:#fff;overflow:hidden;
+    }
+    .member-avatar img{width:100%;height:100%;object-fit:cover;}
+    .member-info{flex:1;min-width:0;}
+    .member-name{font-weight:700;font-size:0.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .member-email{font-size:0.75rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .member-balance{font-weight:800;font-size:1rem;white-space:nowrap;}
+
+    /* ── SETTLEMENT ── */
+    .settlement-list{display:flex;flex-direction:column;gap:10px;}
+    .settlement-item{
+      padding:16px 20px;border-radius:var(--radius-md);
+      background:var(--bg-elevated);border:1px solid var(--glass-border);
+      display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    }
+
+    /* ── HISTORY / TIMELINE ── */
+    .timeline{display:flex;flex-direction:column;}
+    .tl-item{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--glass-border);}
+    .tl-item:last-child{border-bottom:none;}
+    .tl-dot{width:10px;height:10px;border-radius:50%;margin-top:5px;flex-shrink:0;}
+    .tl-dot.emerald{background:var(--emerald);box-shadow:0 0 8px var(--emerald);}
+    .tl-dot.crimson{background:var(--crimson);box-shadow:0 0 8px var(--crimson);}
+    .tl-dot.royal{background:var(--royal);box-shadow:0 0 8px var(--royal);}
+    .tl-content{flex:1;}
+    .tl-title{font-weight:500;font-size:0.875rem;}
+    .tl-meta{font-size:0.75rem;color:var(--text-muted);margin-top:2px;}
+    .tl-amount{font-weight:700;font-size:0.95rem;white-space:nowrap;align-self:center;}
+
+    /* ── CASH LOG ── */
+    .cash-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;}
+    .cash-card{
+      padding:16px 18px;border-radius:var(--radius-md);
+      background:var(--bg-elevated);border:1px solid var(--glass-border);
+      display:flex;align-items:center;gap:14px;
+    }
+    .cash-icon{
+      width:38px;height:38px;border-radius:var(--radius-sm);
+      background:rgba(16,185,129,0.12);color:var(--emerald);
+      display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;
+    }
+    .cash-name{font-weight:600;font-size:0.9rem;}
+    .cash-amount{font-weight:700;font-size:1.05rem;color:var(--emerald);}
+    .cash-date{font-size:0.72rem;color:var(--text-muted);}
+
+    /* ── GROUP INFO ── */
+    .group-info-row{
+      display:flex;align-items:center;gap:10px;padding:14px 18px;
+      border-radius:var(--radius-md);background:var(--bg-elevated);
+      border:1px solid var(--glass-border);margin-bottom:20px;flex-wrap:wrap;
+    }
+    .group-id-tag{
+      font-family:monospace;font-size:0.85rem;background:var(--bg-base);
+      padding:4px 12px;border-radius:var(--radius-sm);
+      border:1px dashed var(--glass-border);color:var(--text-secondary);
+      cursor:pointer;user-select:all;
+    }
+    .group-id-tag:hover{border-color:var(--royal);color:var(--royal);}
+    .member-banner{
+      padding:12px 18px;border-radius:var(--radius-md);
+      background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.2);
+      font-size:0.82rem;color:var(--royal);
+      display:flex;align-items:center;gap:8px;margin-bottom:20px;
+    }
+
+    /* ── MODALS ── */
+    .modal-overlay{
+      position:fixed;inset:0;z-index:500;
+      background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);
+      display:flex;align-items:flex-end;justify-content:center;
+      opacity:0;pointer-events:none;transition:opacity 0.3s;
+    }
+    @media(min-width:640px){.modal-overlay{align-items:center;}}
+    .modal-overlay.open{opacity:1;pointer-events:all;}
+    .modal{
+      width:100%;max-width:520px;max-height:90vh;overflow-y:auto;
+      background:var(--bg-surface);padding:32px 28px;
+      border-radius:var(--radius-lg) var(--radius-lg) 0 0;
+      transform:translateY(40px);transition:transform 0.35s cubic-bezier(0.4,0,0.2,1);
+    }
+    @media(min-width:640px){.modal{border-radius:var(--radius-lg);transform:scale(0.95);}}
+    .modal-overlay.open .modal{transform:translateY(0);}
+    @media(min-width:640px){.modal-overlay.open .modal{transform:scale(1);}}
+    .modal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;}
+    .modal-title{font-size:1.25rem;font-weight:900;}
+    .modal-close{
+      width:32px;height:32px;border-radius:var(--radius-sm);
+      background:var(--bg-elevated);border:1px solid var(--glass-border);
+      color:var(--text-secondary);
+      display:flex;align-items:center;justify-content:center;
+      cursor:pointer;font-size:1rem;transition:all 0.15s;
+    }
+    .modal-close:hover{color:var(--crimson);border-color:var(--crimson);}
+    .split-members{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
+    .split-member-item{
+      display:flex;align-items:center;gap:8px;padding:8px 10px;
+      border-radius:var(--radius-sm);border:1px solid var(--glass-border);
+      background:var(--bg-elevated);cursor:pointer;transition:border-color 0.15s;
+    }
+    .split-member-item:hover{border-color:var(--royal);}
+    .split-member-item input[type="checkbox"]{accent-color:var(--royal);}
+
+    /* ── MISC ── */
+    .empty-state{text-align:center;padding:48px 20px;color:var(--text-muted);}
+    .empty-state .icon{font-size:3rem;margin-bottom:12px;}
+    .empty-state p{font-size:0.9rem;}
+    .positive{color:var(--emerald)!important;}
+    .negative{color:var(--crimson)!important;}
+    .fw-600{font-weight:600;}
+    .fw-700{font-weight:700;}
+    .text-muted{color:var(--text-muted);}
+    .text-sm{font-size:0.82rem;}
+    .mt-4{margin-top:16px;}
+    .mt-6{margin-top:24px;}
+    .mb-4{margin-bottom:16px;}
+    .d-flex{display:flex;}
+    .gap-2{gap:8px;}
+    .flex-1{flex:1;}
+
+    @media(max-width:640px){
+      .auth-card{padding:36px 24px;}
+      .group-card{padding:32px 20px;}
+      .demo-roles{grid-template-columns:1fr;}
+      .stats-grid{grid-template-columns:1fr 1fr;}
+      .split-members{grid-template-columns:1fr;}
+      .modal{padding:24px 18px;}
+      .nav-logo{font-size:1.1rem;}
+    }
+    @media(max-width:400px){.stats-grid{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading-overlay">
+  <div class="loader-logo">🏠</div>
+  <div class="loader-text">BachelorPad লোড হচ্ছে...</div>
+</div>
+
+<!-- TOAST -->
+<div id="toast-container"></div>
+
+<!-- PWA INSTALL BANNER -->
+<div id="install-banner" style="position:fixed;bottom:0;left:0;right:0;z-index:998;background:var(--bg-surface);border-top:1px solid var(--glass-border);padding:14px 20px;display:flex;align-items:center;gap:14px;backdrop-filter:blur(20px);box-shadow:0 -8px 32px rgba(0,0,0,0.3);transform:translateY(100%);transition:transform 0.4s cubic-bezier(0.4,0,0.2,1);">
+  <div style="width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,var(--royal),var(--emerald));display:flex;align-items:center;justify-content:center;font-size:1.5rem;flex-shrink:0;">🏠</div>
+  <div style="flex:1;">
+    <strong style="display:block;font-size:0.9rem;font-weight:700;">BachelorPad Install করুন</strong>
+    <span style="font-size:0.75rem;color:var(--text-muted);">App এর মতো Home Screen এ রাখুন</span>
+  </div>
+  <div style="display:flex;gap:8px;flex-shrink:0;">
+    <button class="btn btn-ghost btn-sm" onclick="hideInstallBanner();deferredInstallPrompt=null;">না</button>
+    <button class="btn btn-primary btn-sm" onclick="installApp()">📲 Install</button>
+  </div>
+</div>
+<style>#install-banner.show{transform:translateY(0)!important;}</style>
+
+<div id="app">
+
+  <!-- NAV -->
+  <nav id="main-nav" class="hidden">
+    <div class="container nav-inner">
+      <span class="nav-logo">🏠 BachelorPad</span>
+      <span class="nav-group-tag" id="nav-group-name">—</span>
+      <span class="nav-spacer"></span>
+      <div class="nav-actions">
+        <label class="toggle-wrap" title="Toggle Language">
+          <span>EN</span>
+          <div class="toggle-track" id="lang-toggle-track" onclick="toggleLanguage()"><div class="toggle-thumb"></div></div>
+          <span>বাং</span>
+        </label>
+        <label class="toggle-wrap" title="Toggle Theme">
+          <span>🌙</span>
+          <div class="toggle-track" id="theme-toggle-track" onclick="toggleTheme()"><div class="toggle-thumb"></div></div>
+          <span>☀️</span>
+        </label>
+        <div class="nav-avatar" id="nav-avatar" onclick="confirmLogout()">A</div>
+        <span class="role-pill member" id="nav-role-pill">Member</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ══ AUTH SCREEN ══ -->
+  <div id="screen-auth" class="screen">
+    <div class="auth-card glass">
+      <div class="auth-logo-wrap">🏠</div>
+      <h1 class="auth-title">BachelorPad</h1>
+      <p class="auth-sub">ব্যাচেলর ফ্ল্যাটের খরচ ব্যবস্থাপনা</p>
+      <button class="btn-google" id="google-login-btn" onclick="loginWithGoogle()">
+        <svg class="google-icon" viewBox="0 0 48 48">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.35-8.16 2.35-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+        </svg>
+        Google দিয়ে লগইন করুন
+      </button>
+      <div class="auth-divider">অথবা Demo ব্যবহার করুন</div>
+      <div class="demo-roles">
+        <div class="demo-card" onclick="demoLogin('manager')">
+          <div class="role-badge manager">Manager</div>
+          <div class="demo-name">Rahim Uddin</div>
+          <div class="demo-email">rahim@demo.com</div>
+        </div>
+        <div class="demo-card" onclick="demoLogin('member')">
+          <div class="role-badge member">Member</div>
+          <div class="demo-name">Karim Hasan</div>
+          <div class="demo-email">karim@demo.com</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ GROUP SCREEN ══ -->
+  <div id="screen-group" class="screen">
+    <div class="group-card glass">
+      <h2 class="group-header">আপনার Group</h2>
+      <p class="group-sub">নতুন group তৈরি করুন অথবা existing group এ যোগ দিন।</p>
+
+      <div class="form-group">
+        <label class="form-label">Group ID দিয়ে যোগ দিন</label>
+        <input class="form-input" id="join-group-id" type="text" placeholder="যেমন: FLAT-AB1234" />
+      </div>
+      <button class="btn btn-primary w-full" onclick="joinGroup()">Group এ যোগ দিন</button>
+
+      <div class="or-sep">অথবা নতুন Group তৈরি করুন</div>
+
+      <div class="form-group">
+        <label class="form-label">Group এর নাম</label>
+        <input class="form-input" id="new-group-name" type="text" placeholder="যেমন: Block-C Flat 4" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">মাস / বছর</label>
+        <input class="form-input" id="new-group-month" type="month" />
+      </div>
+      <button class="btn btn-emerald w-full" onclick="createGroup()">Manager হিসেবে Group তৈরি করুন</button>
+    </div>
+  </div>
+
+  <!-- ══ DASHBOARD SCREEN ══ -->
+  <div id="screen-dashboard" class="screen">
+    <div class="container">
+
+      <!-- Group info row -->
+      <div class="group-info-row">
+        <span style="font-weight:700;font-size:1.1rem;" id="dash-group-name">—</span>
+        <span class="badge badge-muted" id="dash-month">—</span>
+        <span class="nav-spacer"></span>
+        <span style="font-size:0.8rem;color:var(--text-muted);">Group ID:</span>
+        <span class="group-id-tag" id="dash-group-id" onclick="copyGroupId()">—</span>
+        <button class="btn btn-ghost btn-sm" onclick="leaveGroup()">Leave</button>
+      </div>
+
+      <!-- Member banner (view-only) -->
+      <div class="member-banner hidden" id="member-banner">
+        ℹ️ আপনি view-only mode এ আছেন। নতুন খরচ যোগ করতে Manager কে বলুন।
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-grid">
+        <div class="stat-card glass">
+          <div class="stat-value positive" id="stat-fund">৳০</div>
+          <div class="stat-label">মোট তহবিল</div>
+        </div>
+        <div class="stat-card glass">
+          <div class="stat-value negative" id="stat-expense">৳০</div>
+          <div class="stat-label">মোট খরচ</div>
+        </div>
+        <div class="stat-card glass">
+          <div class="stat-value" id="stat-cash" style="color:var(--gold)">৳০</div>
+          <div class="stat-label">হাতে নগদ</div>
+        </div>
+        <div class="stat-card glass">
+          <div class="stat-value" id="stat-members" style="color:var(--royal)">০</div>
+          <div class="stat-label">সদস্য</div>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="expenses" onclick="showTab('expenses')">খরচ</button>
+        <button class="tab-btn" data-tab="members" onclick="showTab('members')">সদস্য</button>
+        <button class="tab-btn" data-tab="settlement" onclick="showTab('settlement')">হিসাব</button>
+        <button class="tab-btn" data-tab="history" onclick="showTab('history')">ইতিহাস</button>
+        <button class="tab-btn" data-tab="cash" onclick="showTab('cash')">নগদ লগ</button>
+      </div>
+
+      <!-- Tab: Expenses -->
+      <div id="tab-expenses" class="tab-content active-tab">
+        <div class="section-header">
+          <span class="section-title">খরচের তালিকা</span>
+          <button class="btn btn-primary btn-sm manager-only" onclick="openExpenseModal()">+ খরচ যোগ</button>
+        </div>
+        <div class="table-wrap glass">
+          <table>
+            <thead>
+              <tr>
+                <th>তারিখ</th><th>বিবরণ</th><th>ক্যাটাগরি</th>
+                <th>পরিশোধকারী</th><th>পরিমাণ</th><th>বিভাজন</th>
+                <th class="manager-only">কার্যক্রম</th>
+              </tr>
+            </thead>
+            <tbody id="expense-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab: Members -->
+      <div id="tab-members" class="tab-content hidden">
+        <div class="section-header">
+          <span class="section-title">সদস্যদের হিসাব</span>
+          <button class="btn btn-primary btn-sm manager-only" onclick="openMemberModal()">+ সদস্য যোগ</button>
+        </div>
+        <div class="members-grid" id="members-grid"></div>
+      </div>
+
+      <!-- Tab: Settlement -->
+      <div id="tab-settlement" class="tab-content hidden">
+        <div class="section-header">
+          <span class="section-title">হিসাব নিকাশ</span>
+          <button class="btn btn-ghost btn-sm" onclick="recalcSettlement()">↻ পুনরায় হিসাব</button>
+        </div>
+        <div class="settlement-list" id="settlement-list"></div>
+      </div>
+
+      <!-- Tab: History -->
+      <div id="tab-history" class="tab-content hidden">
+        <div class="section-title mb-4">লেনদেনের ইতিহাস</div>
+        <div class="glass" style="padding:8px 20px;">
+          <div class="timeline" id="history-list"></div>
+        </div>
+      </div>
+
+      <!-- Tab: Cash Log -->
+      <div id="tab-cash" class="tab-content hidden">
+        <div class="section-header">
+          <span class="section-title">নগদ রেকর্ড</span>
+          <button class="btn btn-emerald btn-sm manager-only" onclick="openCashModal()">+ নগদ রেকর্ড</button>
+        </div>
+        <div class="cash-grid" id="cash-grid"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL: Expense ══ -->
+<div class="modal-overlay" id="expense-modal">
+  <div class="modal glass">
+    <div class="modal-header">
+      <span class="modal-title">খরচ যোগ / সম্পাদনা</span>
+      <div class="modal-close" onclick="closeModal('expense-modal')">✕</div>
+    </div>
+    <input type="hidden" id="exp-edit-id" />
+    <div class="form-group">
+      <label class="form-label">বিবরণ</label>
+      <input class="form-input" id="exp-desc" type="text" placeholder="খরচের বিবরণ" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">ক্যাটাগরি</label>
+      <select class="form-input" id="exp-cat">
+        <option value="utilities">⚡ Utilities</option>
+        <option value="rent">🏠 Rent</option>
+        <option value="groceries">🛒 Groceries</option>
+        <option value="internet">📡 Internet</option>
+        <option value="cleaning">🧹 Cleaning</option>
+        <option value="maintenance">🔧 Maintenance</option>
+        <option value="other">📦 Other</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">পরিমাণ (৳)</label>
+      <input class="form-input" id="exp-amount" type="number" min="0" placeholder="0" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">তারিখ</label>
+      <input class="form-input" id="exp-date" type="date" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">পরিশোধকারী</label>
+      <select class="form-input" id="exp-paidby"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">বিভাজন ধরন</label>
+      <select class="form-input" id="exp-split-type" onchange="toggleSplitMembers()">
+        <option value="equal">সকলের মধ্যে সমান</option>
+        <option value="partial">নির্দিষ্ট সদস্যদের মধ্যে</option>
+      </select>
+    </div>
+    <div class="form-group hidden" id="split-members-wrap">
+      <label class="form-label">সদস্য বেছে নিন</label>
+      <div class="split-members" id="split-members-checkboxes"></div>
+    </div>
+    <div class="d-flex gap-2 mt-4">
+      <button class="btn btn-ghost flex-1" onclick="closeModal('expense-modal')">বাতিল</button>
+      <button class="btn btn-primary flex-1" onclick="saveExpense()">সংরক্ষণ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL: Cash ══ -->
+<div class="modal-overlay" id="cash-modal">
+  <div class="modal glass">
+    <div class="modal-header">
+      <span class="modal-title">নগদ রেকর্ড করুন</span>
+      <div class="modal-close" onclick="closeModal('cash-modal')">✕</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">কোন সদস্য থেকে</label>
+      <select class="form-input" id="cash-member"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">পরিমাণ (৳)</label>
+      <input class="form-input" id="cash-amount" type="number" min="0" placeholder="0" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">তারিখ</label>
+      <input class="form-input" id="cash-date" type="date" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">নোট (ঐচ্ছিক)</label>
+      <input class="form-input" id="cash-note" type="text" placeholder="যেমন: মাসিক চাঁদা" />
+    </div>
+    <div class="d-flex gap-2 mt-4">
+      <button class="btn btn-ghost flex-1" onclick="closeModal('cash-modal')">বাতিল</button>
+      <button class="btn btn-emerald flex-1" onclick="saveCash()">সংরক্ষণ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL: Member ══ -->
+<div class="modal-overlay" id="member-modal">
+  <div class="modal glass">
+    <div class="modal-header">
+      <span class="modal-title">সদস্য যোগ করুন</span>
+      <div class="modal-close" onclick="closeModal('member-modal')">✕</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">নাম</label>
+      <input class="form-input" id="new-member-name" type="text" placeholder="সদস্যের নাম" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Email</label>
+      <input class="form-input" id="new-member-email" type="email" placeholder="email@example.com" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">ভূমিকা</label>
+      <select class="form-input" id="new-member-role">
+        <option value="member">Member</option>
+        <option value="manager">Manager</option>
+      </select>
+    </div>
+    <div class="d-flex gap-2 mt-4">
+      <button class="btn btn-ghost flex-1" onclick="closeModal('member-modal')">বাতিল</button>
+      <button class="btn btn-primary flex-1" onclick="saveMember()">যোগ করুন</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ════════════════════════════════════════════════
+   SERVICE WORKER REGISTRATION
+   ════════════════════════════════════════════════ */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js')
+      .then(reg => console.log('[App] SW registered:', reg.scope))
+      .catch(err => console.warn('[App] SW failed:', err));
+  });
+}
+
+let deferredInstallPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  setTimeout(() => { if (deferredInstallPrompt) showInstallBanner(); }, 3000);
+});
+window.addEventListener('appinstalled', () => {
+  hideInstallBanner();
+  showToast('BachelorPad install হয়ে গেছে! 🎉', 'success');
+  deferredInstallPrompt = null;
+});
+function showInstallBanner() {
+  const b = document.getElementById('install-banner');
+  if (b) b.classList.add('show');
+}
+function hideInstallBanner() {
+  const b = document.getElementById('install-banner');
+  if (b) b.classList.remove('show');
+}
+async function installApp() {
+  if (!deferredInstallPrompt) {
+    showToast('Browser menu থেকে "Add to Home Screen" চাপুন।', 'info');
+    return;
+  }
+  deferredInstallPrompt.prompt();
+  const { outcome } = await deferredInstallPrompt.userChoice;
+  if (outcome === 'accepted') showToast('Installing... ⏳', 'success');
+  deferredInstallPrompt = null;
+  hideInstallBanner();
+}
+
+/* ════════════════════════════════════════════════
+   FIREBASE CONFIG
+   ════════════════════════════════════════════════ */
+const firebaseConfig = {
+  apiKey:            "AIzaSyDu-Vdyhmmhj2yBvkPdplU6YtfHYu6xR9U",
+  authDomain:        "bachelor-expense-d3843.firebaseapp.com",
+  projectId:         "bachelor-expense-d3843",
+  storageBucket:     "bachelor-expense-d3843.firebasestorage.app",
+  messagingSenderId: "586659377862",
+  appId:             "1:586659377862:web:68181c184838177ec25dc7"
+};
+
+let auth, db;
+let firebaseReady = false;
+
+/* ════════════════════════════════════════════════
+   STATE
+   ════════════════════════════════════════════════ */
+let state = {
+  lang: 'bn', theme: 'dark',
+  user: null, group: null,
+  members: [], expenses: [], cashLogs: [], history: []
+};
+
+/* ════════════════════════════════════════════════
+   DEMO DATA
+   ════════════════════════════════════════════════ */
+const DEMO_MEMBERS = [
+  { id:'m1', name:'Rahim Uddin',  email:'rahim@demo.com',  role:'manager', avatar:'R', photoURL:null },
+  { id:'m2', name:'Karim Hasan',  email:'karim@demo.com',  role:'member',  avatar:'K', photoURL:null },
+  { id:'m3', name:'Sumon Ahmed',  email:'sumon@demo.com',  role:'member',  avatar:'S', photoURL:null },
+  { id:'m4', name:'Tonmoy Islam', email:'tonmoy@demo.com', role:'member',  avatar:'T', photoURL:null },
+];
+const DEMO_EXPENSES = [
+  { id:'e1', desc:'বিদ্যুৎ বিল',    cat:'utilities', amount:1800, date:'2026-05-01', paidBy:'m1', split:'equal',   members:['m1','m2','m3','m4'] },
+  { id:'e2', desc:'Internet Package', cat:'internet',  amount:600,  date:'2026-05-02', paidBy:'m2', split:'equal',   members:['m1','m2','m3','m4'] },
+  { id:'e3', desc:'গ্যাস বিল',       cat:'utilities', amount:450,  date:'2026-05-03', paidBy:'m3', split:'partial', members:['m1','m2','m3'] },
+  { id:'e4', desc:'Cleaning Items',   cat:'cleaning',  amount:320,  date:'2026-05-05', paidBy:'m1', split:'equal',   members:['m1','m2','m3','m4'] },
+  { id:'e5', desc:'Water Filter',     cat:'other',     amount:250,  date:'2026-05-07', paidBy:'m4', split:'equal',   members:['m1','m2','m3','m4'] },
+];
+const DEMO_CASH = [
+  { id:'c1', memberId:'m1', amount:2000, date:'2026-05-01', note:'মাসিক চাঁদা' },
+  { id:'c2', memberId:'m2', amount:1500, date:'2026-05-01', note:'মাসিক চাঁদা' },
+  { id:'c3', memberId:'m3', amount:1500, date:'2026-05-01', note:'মাসিক চাঁদা' },
+  { id:'c4', memberId:'m4', amount:1000, date:'2026-05-03', note:'আংশিক পরিশোধ' },
+];
+const CAT_ICONS = { utilities:'⚡', rent:'🏠', groceries:'🛒', internet:'📡', cleaning:'🧹', maintenance:'🔧', other:'📦' };
+
+/* ════════════════════════════════════════════════
+   FIREBASE INIT
+   ════════════════════════════════════════════════ */
+function initFirebase() {
+  try {
+    if (typeof firebase === 'undefined') throw new Error('Firebase SDK not loaded');
+    firebase.initializeApp(firebaseConfig);
+    auth = firebase.auth();
+    db   = firebase.firestore();
+    firebaseReady = true;
+
+    /* Handle redirect result */
+    auth.getRedirectResult().then(() => {}).catch(err => {
+      if (err.code && err.code !== 'auth/no-auth-event') {
+        showToast('Login error: ' + err.message, 'error');
+      }
+    });
+
+    /* Auth state listener */
+    auth.onAuthStateChanged(async (firebaseUser) => {
+      hideLoading();
+      if (firebaseUser) {
+        state.user = {
+          id:       firebaseUser.uid,
+          name:     firebaseUser.displayName || 'User',
+          email:    firebaseUser.email,
+          avatar:   (firebaseUser.displayName || 'U')[0].toUpperCase(),
+          photoURL: firebaseUser.photoURL,
+          role:     'member'
+        };
+        updateNavUser();
+        showScreen('screen-group');
+      } else {
+        showScreen('screen-auth');
+      }
+    });
+
+  } catch(e) {
+    console.warn('Firebase unavailable, demo mode:', e.message);
+    firebaseReady = false;
+    hideLoading();
+    showScreen('screen-auth');
+  }
+}
+
+/* ════════════════════════════════════════════════
+   AUTH
+   ════════════════════════════════════════════════ */
+async function loginWithGoogle() {
+  if (!firebaseReady || !auth) {
+    showToast('Internet connection নেই। Demo ব্যবহার করুন।', 'error');
+    return;
+  }
+  const btn = document.getElementById('google-login-btn');
+  btn.disabled = true;
+  btn.innerHTML = `<span>⏳</span> লগইন হচ্ছে...`;
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    await auth.signInWithPopup(provider);
+    // onAuthStateChanged handles the rest
+  } catch (err) {
+    if (err.code === 'auth/popup-blocked') {
+      showToast('Popup block হয়েছে। Redirect করা হচ্ছে...', 'info');
+      try {
+        const p2 = new firebase.auth.GoogleAuthProvider();
+        p2.setCustomParameters({ prompt: 'select_account' });
+        await auth.signInWithRedirect(p2);
+        return;
+      } catch(_) {}
+    } else if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
+      showToast('Login বাতিল করা হয়েছে।', 'info');
+    } else {
+      showToast('Login error: ' + err.message, 'error');
+    }
+    btn.disabled = false;
+    btn.innerHTML = `<svg class="google-icon" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.35-8.16 2.35-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> Google দিয়ে লগইন করুন`;
+  }
+}
+
+function demoLogin(role) {
+  const demo = role === 'manager'
+    ? { id:'m1', name:'Rahim Uddin',  email:'rahim@demo.com',  role:'manager', avatar:'R', photoURL:null }
+    : { id:'m2', name:'Karim Hasan',  email:'karim@demo.com',  role:'member',  avatar:'K', photoURL:null };
+  state.user = demo;
+  updateNavUser();
+  showScreen('screen-group');
+  showToast(`স্বাগতম, ${demo.name}! (Demo Mode)`, 'success');
+}
+
+function confirmLogout() {
+  if (confirm('লগআউট করবেন?')) logout();
+}
+function logout() {
+  if (auth) auth.signOut().catch(() => {});
+  state.user = null; state.group = null;
+  state.members = []; state.expenses = []; state.cashLogs = [];
+  showScreen('screen-auth');
+  showToast('লগআউট সম্পন্ন।', 'info');
+}
+function updateNavUser() {
+  const { user } = state;
+  if (!user) return;
+  const avatarEl = document.getElementById('nav-avatar');
+  if (avatarEl) {
+    avatarEl.innerHTML = user.photoURL
+      ? `<img src="${user.photoURL}" alt="${user.name}" />`
+      : (user.avatar || user.name?.[0] || 'U');
+  }
+  const rolePill = document.getElementById('nav-role-pill');
+  if (rolePill) {
+    rolePill.textContent = user.role === 'manager' ? '👑 Manager' : '👤 Member';
+    rolePill.className = `role-pill ${user.role}`;
+  }
+}
+
+/* ════════════════════════════════════════════════
+   GROUP
+   ════════════════════════════════════════════════ */
+function generateGroupId() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let id = 'FLAT-';
+  for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+  return id;
+}
+function joinGroup() {
+  const gid = document.getElementById('join-group-id').value.trim().toUpperCase();
+  if (!gid) { showToast('Group ID দিন।', 'error'); return; }
+  if (!state.user) {
+    state.user = { id:'guest', name:'Guest', email:'', role:'member', avatar:'G', photoURL:null };
+    updateNavUser();
+  }
+  state.group = { id:gid, name:'আমাদের ফ্ল্যাট', month:currentYearMonth(), managerId:'m1' };
+  loadDemoData();
+  enterDashboard();
+}
+function createGroup() {
+  const name  = document.getElementById('new-group-name').value.trim();
+  const month = document.getElementById('new-group-month').value;
+  if (!name) { showToast('Group এর নাম দিন।', 'error'); return; }
+  if (!state.user) {
+    state.user = { id:'guest', name:'Guest', email:'', role:'manager', avatar:'G', photoURL:null };
+  }
+  state.user.role = 'manager';
+  updateNavUser();
+  const gid = generateGroupId();
+  state.group = { id:gid, name, month: month || currentYearMonth(), managerId: state.user.id };
+  loadDemoData();
+  enterDashboard();
+  showToast(`Group তৈরি! ID: ${gid} — share করুন`, 'success');
+}
+function leaveGroup() {
+  if (!confirm('এই group ছেড়ে যাবেন?')) return;
+  state.group = null;
+  showScreen('screen-group');
+}
+function copyGroupId() {
+  const id = state.group?.id;
+  if (!id) return;
+  navigator.clipboard.writeText(id).then(() => showToast('Group ID copied! 📋', 'success'));
+}
+function loadDemoData() {
+  state.members  = JSON.parse(JSON.stringify(DEMO_MEMBERS));
+  state.expenses = JSON.parse(JSON.stringify(DEMO_EXPENSES));
+  state.cashLogs = JSON.parse(JSON.stringify(DEMO_CASH));
+  buildHistory();
+}
+function enterDashboard() {
+  document.getElementById('dash-group-name').textContent = state.group.name;
+  document.getElementById('dash-month').textContent      = formatMonth(state.group.month);
+  document.getElementById('dash-group-id').textContent   = state.group.id;
+  document.getElementById('nav-group-name').textContent  = state.group.name;
+  applyRoleUI();
+  refreshAll();
+  showTab('expenses');
+  showScreen('screen-dashboard');
+}
+function currentYearMonth() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+function formatMonth(ym) {
+  if (!ym) return '';
+  const [y, m] = ym.split('-');
+  const names = ['জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর'];
+  return `${names[parseInt(m)-1]} ${y}`;
+}
+
+/* ════════════════════════════════════════════════
+   ROLE UI
+   ════════════════════════════════════════════════ */
+function applyRoleUI() {
+  const isManager = state.user?.role === 'manager';
+  document.querySelectorAll('.manager-only').forEach(el => el.classList.toggle('hidden', !isManager));
+  const banner = document.getElementById('member-banner');
+  if (banner) banner.classList.toggle('hidden', isManager);
+}
+
+/* ════════════════════════════════════════════════
+   TABS
+   ════════════════════════════════════════════════ */
+function showTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-content').forEach(t => { t.classList.remove('active-tab'); t.classList.add('hidden'); });
+  const el = document.getElementById(`tab-${name}`);
+  if (el) { el.classList.remove('hidden'); el.classList.add('active-tab'); }
+  if (name === 'settlement') recalcSettlement();
+}
+
+function refreshAll() {
+  renderStats(); renderExpenses(); renderMembers();
+  renderCashLog(); buildHistory(); renderHistory();
+}
+
+/* ════════════════════════════════════════════════
+   STATS
+   ════════════════════════════════════════════════ */
+function renderStats() {
+  const totalExpense = state.expenses.reduce((s, e) => s + e.amount, 0);
+  const totalCash    = state.cashLogs.reduce((s, c) => s + c.amount, 0);
+  document.getElementById('stat-expense').textContent = '৳' + totalExpense.toLocaleString();
+  document.getElementById('stat-fund').textContent    = '৳' + totalCash.toLocaleString();
+  document.getElementById('stat-cash').textContent    = '৳' + Math.max(0, totalCash - totalExpense).toLocaleString();
+  document.getElementById('stat-members').textContent = state.members.length;
+}
+
+/* ════════════════════════════════════════════════
+   EXPENSES
+   ════════════════════════════════════════════════ */
+function renderExpenses() {
+  const tbody = document.getElementById('expense-tbody');
+  const isManager = state.user?.role === 'manager';
+  if (!state.expenses.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="icon">📭</div><p>এখনো কোনো খরচ নেই।</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.expenses.map(exp => {
+    const payer = state.members.find(m => m.id === exp.paidBy);
+    const perPerson = (exp.amount / exp.members.length).toFixed(0);
+    const actions = isManager
+      ? `<td class="manager-only"><div class="action-row">
+           <div class="icon-btn" onclick="editExpense('${exp.id}')">✏️</div>
+           <div class="icon-btn danger" onclick="deleteExpense('${exp.id}')">🗑️</div>
+         </div></td>`
+      : '<td></td>';
+    return `<tr>
+      <td class="text-muted">${exp.date}</td>
+      <td class="fw-600">${CAT_ICONS[exp.cat]||'📦'} ${exp.desc}</td>
+      <td><span class="badge badge-muted">${exp.cat}</span></td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div style="width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,var(--royal),var(--emerald));display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:700;color:#fff;">${payer?.avatar||'?'}</div>
+          ${payer?.name||'—'}
+        </div>
+      </td>
+      <td class="fw-600">৳${exp.amount.toLocaleString()}</td>
+      <td>
+        <span class="badge ${exp.split==='equal'?'badge-royal':'badge-gold'}">
+          ${exp.split==='equal'?`সকলে ÷${exp.members.length}`:`${exp.members.length} জন`}
+        </span>
+        <span class="text-muted text-sm" style="margin-left:4px;">৳${perPerson}/জন</span>
+      </td>
+      ${actions}
+    </tr>`;
+  }).join('');
+}
+
+function openExpenseModal(editId = null) {
+  const today = new Date().toISOString().slice(0,10);
+  document.getElementById('exp-desc').value   = '';
+  document.getElementById('exp-amount').value = '';
+  document.getElementById('exp-date').value   = today;
+  document.getElementById('exp-edit-id').value = editId || '';
+  document.getElementById('exp-split-type').value = 'equal';
+  document.getElementById('split-members-wrap').classList.add('hidden');
+
+  const paidBySelect = document.getElementById('exp-paidby');
+  paidBySelect.innerHTML = state.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+
+  const checkboxWrap = document.getElementById('split-members-checkboxes');
+  checkboxWrap.innerHTML = state.members.map(m =>
+    `<label class="split-member-item">
+       <input type="checkbox" name="split-member" value="${m.id}" checked />
+       ${m.avatar} ${m.name}
+     </label>`
+  ).join('');
+
+  if (editId) {
+    const exp = state.expenses.find(e => e.id === editId);
+    if (exp) {
+      document.getElementById('exp-desc').value   = exp.desc;
+      document.getElementById('exp-cat').value    = exp.cat;
+      document.getElementById('exp-amount').value = exp.amount;
+      document.getElementById('exp-date').value   = exp.date;
+      document.getElementById('exp-paidby').value = exp.paidBy;
+      document.getElementById('exp-split-type').value = exp.split;
+      if (exp.split === 'partial') {
+        document.getElementById('split-members-wrap').classList.remove('hidden');
+        document.querySelectorAll('input[name="split-member"]').forEach(cb => {
+          cb.checked = exp.members.includes(cb.value);
+        });
+      }
+    }
+  }
+  openModal('expense-modal');
+}
+
+function toggleSplitMembers() {
+  document.getElementById('split-members-wrap').classList.toggle('hidden',
+    document.getElementById('exp-split-type').value !== 'partial');
+}
+
+function saveExpense() {
+  const desc   = document.getElementById('exp-desc').value.trim();
+  const cat    = document.getElementById('exp-cat').value;
+  const amount = parseFloat(document.getElementById('exp-amount').value);
+  const date   = document.getElementById('exp-date').value;
+  const paidBy = document.getElementById('exp-paidby').value;
+  const split  = document.getElementById('exp-split-type').value;
+  const editId = document.getElementById('exp-edit-id').value;
+
+  if (!desc) { showToast('বিবরণ দিন।', 'error'); return; }
+  if (!amount || amount <= 0) { showToast('সঠিক পরিমাণ দিন।', 'error'); return; }
+  if (!date) { showToast('তারিখ দিন।', 'error'); return; }
+
+  let members;
+  if (split === 'equal') {
+    members = state.members.map(m => m.id);
+  } else {
+    members = [...document.querySelectorAll('input[name="split-member"]:checked')].map(cb => cb.value);
+    if (!members.length) { showToast('কমপক্ষে একজন সদস্য বেছে নিন।', 'error'); return; }
+  }
+
+  if (editId) {
+    const idx = state.expenses.findIndex(e => e.id === editId);
+    if (idx > -1) state.expenses[idx] = { id:editId, desc, cat, amount, date, paidBy, split, members };
+  } else {
+    state.expenses.push({ id:'e'+Date.now(), desc, cat, amount, date, paidBy, split, members });
+  }
+  refreshAll();
+  closeModal('expense-modal');
+  showToast('খরচ সংরক্ষণ হয়েছে ✓', 'success');
+}
+
+function editExpense(id) { openExpenseModal(id); }
+
+function deleteExpense(id) {
+  if (!confirm('এই খরচ মুছে ফেলবেন?')) return;
+  state.expenses = state.expenses.filter(e => e.id !== id);
+  refreshAll();
+  showToast('খরচ মুছে ফেলা হয়েছে।', 'info');
+}
+
+/* ════════════════════════════════════════════════
+   MEMBERS
+   ════════════════════════════════════════════════ */
+function renderMembers() {
+  const grid = document.getElementById('members-grid');
+  if (!state.members.length) {
+    grid.innerHTML = `<div class="empty-state"><div class="icon">👥</div><p>কোনো সদস্য নেই।</p></div>`;
+    return;
+  }
+  // Calculate balance per member
+  const balances = {};
+  state.members.forEach(m => { balances[m.id] = 0; });
+  state.cashLogs.forEach(c => { if (balances[c.memberId] !== undefined) balances[c.memberId] += c.amount; });
+  state.expenses.forEach(exp => {
+    const share = exp.amount / exp.members.length;
+    exp.members.forEach(mid => { if (balances[mid] !== undefined) balances[mid] -= share; });
+    if (balances[exp.paidBy] !== undefined) balances[exp.paidBy] += exp.amount;
+  });
+
+  grid.innerHTML = state.members.map(m => {
+    const bal = balances[m.id] || 0;
+    const balClass = bal >= 0 ? 'positive' : 'negative';
+    const balText = (bal >= 0 ? '+' : '') + '৳' + Math.abs(bal).toFixed(0);
+    return `<div class="member-card">
+      <div class="member-avatar">${m.photoURL ? `<img src="${m.photoURL}" />` : m.avatar}</div>
+      <div class="member-info">
+        <div class="member-name">${m.name}</div>
+        <div class="member-email">${m.email}</div>
+        <span class="role-pill ${m.role}" style="margin-top:4px;">${m.role === 'manager' ? '👑 Manager' : '👤 Member'}</span>
+      </div>
+      <div class="member-balance ${balClass}">${balText}</div>
+    </div>`;
+  }).join('');
+}
+
+function openMemberModal() { openModal('member-modal'); }
+
+function saveMember() {
+  const name  = document.getElementById('new-member-name').value.trim();
+  const email = document.getElementById('new-member-email').value.trim();
+  const role  = document.getElementById('new-member-role').value;
+  if (!name) { showToast('নাম দিন।', 'error'); return; }
+  state.members.push({
+    id: 'm'+Date.now(), name, email, role,
+    avatar: name[0].toUpperCase(), photoURL: null
+  });
+  refreshAll();
+  closeModal('member-modal');
+  document.getElementById('new-member-name').value = '';
+  document.getElementById('new-member-email').value = '';
+  showToast(`${name} যোগ করা হয়েছে ✓`, 'success');
+}
+
+/* ════════════════════════════════════════════════
+   SETTLEMENT
+   ════════════════════════════════════════════════ */
+function recalcSettlement() {
+  const balances = {};
+  state.members.forEach(m => { balances[m.id] = 0; });
+
+  state.cashLogs.forEach(c => { if (balances[c.memberId] !== undefined) balances[c.memberId] += c.amount; });
+  state.expenses.forEach(exp => {
+    const share = exp.amount / exp.members.length;
+    exp.members.forEach(mid => { if (balances[mid] !== undefined) balances[mid] -= share; });
+    if (balances[exp.paidBy] !== undefined) balances[exp.paidBy] += exp.amount;
+  });
+
+  // Calculate who pays whom
+  const creditors = [], debtors = [];
+  Object.entries(balances).forEach(([id, bal]) => {
+    const m = state.members.find(x => x.id === id);
+    if (!m) return;
+    if (bal > 0.5) creditors.push({ ...m, bal });
+    else if (bal < -0.5) debtors.push({ ...m, bal: Math.abs(bal) });
+  });
+
+  const transactions = [];
+  const c = creditors.map(x => ({ ...x }));
+  const d = debtors.map(x => ({ ...x }));
+  let ci = 0, di = 0;
+  while (ci < c.length && di < d.length) {
+    const amount = Math.min(c[ci].bal, d[di].bal);
+    transactions.push({ from: d[di], to: c[ci], amount });
+    c[ci].bal -= amount;
+    d[di].bal -= amount;
+    if (c[ci].bal < 0.5) ci++;
+    if (d[di].bal < 0.5) di++;
+  }
+
+  const list = document.getElementById('settlement-list');
+  if (!transactions.length) {
+    list.innerHTML = `<div class="empty-state"><div class="icon">✅</div><p>সব হিসাব বরাবর! কোনো পরিশোধ বাকি নেই।</p></div>`;
+    return;
+  }
+  list.innerHTML = transactions.map(t => `
+    <div class="settlement-item">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--crimson),#dc2626);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;">${t.from.avatar}</div>
+        <div>
+          <div class="fw-600">${t.from.name}</div>
+          <div class="text-muted text-sm">পরিশোধকারী</div>
+        </div>
+      </div>
+      <div style="flex:1;text-align:center;">
+        <div class="negative fw-700">৳${t.amount.toFixed(0)}</div>
+        <div style="font-size:1.2rem;">→</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div>
+          <div class="fw-600">${t.to.name}</div>
+          <div class="text-muted text-sm">প্রাপক</div>
+        </div>
+        <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--emerald),#059669);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;">${t.to.avatar}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ════════════════════════════════════════════════
+   HISTORY
+   ════════════════════════════════════════════════ */
+function buildHistory() {
+  state.history = [];
+  state.expenses.forEach(exp => {
+    const payer = state.members.find(m => m.id === exp.paidBy);
+    state.history.push({
+      type: 'expense', date: exp.date,
+      title: `${CAT_ICONS[exp.cat]||'📦'} ${exp.desc}`,
+      meta: `পরিশোধ: ${payer?.name||'—'} · ${exp.members.length} জন`,
+      amount: -exp.amount, color: 'crimson'
+    });
+  });
+  state.cashLogs.forEach(c => {
+    const member = state.members.find(m => m.id === c.memberId);
+    state.history.push({
+      type: 'cash', date: c.date,
+      title: `💰 নগদ জমা — ${member?.name||'—'}`,
+      meta: c.note || '',
+      amount: c.amount, color: 'emerald'
+    });
+  });
+  state.history.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  if (!state.history.length) {
+    list.innerHTML = `<div class="empty-state"><div class="icon">📜</div><p>কোনো ইতিহাস নেই।</p></div>`;
+    return;
+  }
+  list.innerHTML = state.history.map(h => `
+    <div class="tl-item">
+      <div class="tl-dot ${h.color}"></div>
+      <div class="tl-content">
+        <div class="tl-title">${h.title}</div>
+        <div class="tl-meta">${h.date}${h.meta ? ' · ' + h.meta : ''}</div>
+      </div>
+      <div class="tl-amount ${h.amount >= 0 ? 'positive' : 'negative'}">
+        ${h.amount >= 0 ? '+' : ''}৳${Math.abs(h.amount).toLocaleString()}
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ════════════════════════════════════════════════
+   CASH LOG
+   ════════════════════════════════════════════════ */
+function renderCashLog() {
+  const grid = document.getElementById('cash-grid');
+  if (!state.cashLogs.length) {
+    grid.innerHTML = `<div class="empty-state"><div class="icon">💰</div><p>কোনো নগদ রেকর্ড নেই।</p></div>`;
+    return;
+  }
+  grid.innerHTML = state.cashLogs.map(c => {
+    const member = state.members.find(m => m.id === c.memberId);
+    return `<div class="cash-card">
+      <div class="cash-icon">💰</div>
+      <div>
+        <div class="cash-name">${member?.name||'—'}</div>
+        <div class="cash-amount">৳${c.amount.toLocaleString()}</div>
+        <div class="cash-date">${c.date}${c.note ? ' · ' + c.note : ''}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function openCashModal() {
+  const today = new Date().toISOString().slice(0,10);
+  document.getElementById('cash-amount').value = '';
+  document.getElementById('cash-date').value   = today;
+  document.getElementById('cash-note').value   = '';
+  const sel = document.getElementById('cash-member');
+  sel.innerHTML = state.members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+  openModal('cash-modal');
+}
+
+function saveCash() {
+  const memberId = document.getElementById('cash-member').value;
+  const amount   = parseFloat(document.getElementById('cash-amount').value);
+  const date     = document.getElementById('cash-date').value;
+  const note     = document.getElementById('cash-note').value.trim();
+  if (!amount || amount <= 0) { showToast('সঠিক পরিমাণ দিন।', 'error'); return; }
+  if (!date) { showToast('তারিখ দিন।', 'error'); return; }
+  state.cashLogs.push({ id:'c'+Date.now(), memberId, amount, date, note });
+  refreshAll();
+  closeModal('cash-modal');
+  showToast('নগদ রেকর্ড সংরক্ষণ হয়েছে ✓', 'success');
+}
+
+/* ════════════════════════════════════════════════
+   MODALS
+   ════════════════════════════════════════════════ */
+function openModal(id) {
+  const el = document.getElementById(id);
+  el.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+  document.body.style.overflow = '';
+}
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) closeModal(overlay.id);
+  });
+});
+
+/* ════════════════════════════════════════════════
+   TOAST
+   ════════════════════════════════════════════════ */
+function showToast(msg, type = 'info') {
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  const icons = { success:'✅', error:'❌', info:'ℹ️' };
+  toast.innerHTML = `<span>${icons[type]||'ℹ️'}</span><span>${msg}</span>`;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 4000);
+}
+
+/* ════════════════════════════════════════════════
+   THEME / LANGUAGE
+   ════════════════════════════════════════════════ */
+function toggleTheme() {
+  const html = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('theme-toggle-track').classList.toggle('on', !isDark);
+  state.theme = isDark ? 'light' : 'dark';
+}
+function toggleLanguage() {
+  state.lang = state.lang === 'bn' ? 'en' : 'bn';
+  document.getElementById('lang-toggle-track').classList.toggle('on', state.lang === 'bn');
+  // Language toggle is cosmetic in this build; full i18n can be added later
+  showToast(state.lang === 'bn' ? 'বাংলা mode' : 'English mode', 'info');
+}
+
+/* ════════════════════════════════════════════════
+   SCREEN NAV
+   ════════════════════════════════════════════════ */
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.getElementById('main-nav').classList.toggle('hidden',
+    id === 'screen-auth' || id === 'screen-group');
+}
+function hideLoading() {
+  document.getElementById('loading-overlay').classList.add('hidden');
+}
+
+/* ════════════════════════════════════════════════
+   INIT
+   ════════════════════════════════════════════════ */
+(function init() {
+  // Set current month default
+  const now = new Date();
+  const ym  = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  const monthInput = document.getElementById('new-group-month');
+  if (monthInput) monthInput.value = ym;
+
+  // Init Firebase
+  initFirebase();
+
+  // Fallback hide loading after 6s
+  setTimeout(hideLoading, 6000);
+})();
+</script>
+</body>
+</html>

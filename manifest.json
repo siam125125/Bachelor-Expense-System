@@ -1,0 +1,26 @@
+{
+  "name": "BachelorPad — Expense Manager",
+  "short_name": "BachelorPad",
+  "description": "ব্যাচেলর ফ্ল্যাটের খরচ ব্যবস্থাপনা",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0d14",
+  "theme_color": "#0a0d14",
+  "lang": "bn",
+  "categories": ["finance", "utilities"],
+  "icons": [
+    {
+      "src": "https://img.icons8.com/color/192/home.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://img.icons8.com/color/512/home.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
