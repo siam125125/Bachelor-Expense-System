@@ -11,10 +11,6 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="BachelorPad" />
 
-  <!-- PWA Manifest -->
-  <link rel="manifest" href="/manifest.json" />
-  <link rel="apple-touch-icon" href="https://img.icons8.com/color/192/home.png" />
-
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&family=Noto+Sans+Bengali:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -481,20 +477,6 @@
 <!-- TOAST -->
 <div id="toast-container"></div>
 
-<!-- PWA INSTALL BANNER -->
-<div id="install-banner" style="position:fixed;bottom:0;left:0;right:0;z-index:998;background:var(--bg-surface);border-top:1px solid var(--glass-border);padding:14px 20px;display:flex;align-items:center;gap:14px;backdrop-filter:blur(20px);box-shadow:0 -8px 32px rgba(0,0,0,0.3);transform:translateY(100%);transition:transform 0.4s cubic-bezier(0.4,0,0.2,1);">
-  <div style="width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,var(--royal),var(--emerald));display:flex;align-items:center;justify-content:center;font-size:1.5rem;flex-shrink:0;">🏠</div>
-  <div style="flex:1;">
-    <strong style="display:block;font-size:0.9rem;font-weight:700;">BachelorPad Install করুন</strong>
-    <span style="font-size:0.75rem;color:var(--text-muted);">App এর মতো Home Screen এ রাখুন</span>
-  </div>
-  <div style="display:flex;gap:8px;flex-shrink:0;">
-    <button class="btn btn-ghost btn-sm" onclick="hideInstallBanner();deferredInstallPrompt=null;">না</button>
-    <button class="btn btn-primary btn-sm" onclick="installApp()">📲 Install</button>
-  </div>
-</div>
-<style>#install-banner.show{transform:translateY(0)!important;}</style>
-
 <div id="app">
 
   <!-- NAV -->
@@ -798,49 +780,6 @@
 </div>
 
 <script>
-/* ════════════════════════════════════════════════
-   SERVICE WORKER REGISTRATION
-   ════════════════════════════════════════════════ */
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js')
-      .then(reg => console.log('[App] SW registered:', reg.scope))
-      .catch(err => console.warn('[App] SW failed:', err));
-  });
-}
-
-let deferredInstallPrompt = null;
-
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  setTimeout(() => { if (deferredInstallPrompt) showInstallBanner(); }, 3000);
-});
-window.addEventListener('appinstalled', () => {
-  hideInstallBanner();
-  showToast('BachelorPad install হয়ে গেছে! 🎉', 'success');
-  deferredInstallPrompt = null;
-});
-function showInstallBanner() {
-  const b = document.getElementById('install-banner');
-  if (b) b.classList.add('show');
-}
-function hideInstallBanner() {
-  const b = document.getElementById('install-banner');
-  if (b) b.classList.remove('show');
-}
-async function installApp() {
-  if (!deferredInstallPrompt) {
-    showToast('Browser menu থেকে "Add to Home Screen" চাপুন।', 'info');
-    return;
-  }
-  deferredInstallPrompt.prompt();
-  const { outcome } = await deferredInstallPrompt.userChoice;
-  if (outcome === 'accepted') showToast('Installing... ⏳', 'success');
-  deferredInstallPrompt = null;
-  hideInstallBanner();
-}
-
 /* ════════════════════════════════════════════════
    FIREBASE CONFIG
    ════════════════════════════════════════════════ */
